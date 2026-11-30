@@ -26,8 +26,8 @@ class TestGenerators(unittest.TestCase):
         self.assertIn("House Wren", html)
         # 1 photo of House Wren should have direct relative link
         self.assertIn("/wren", html)
-        # 2 photos of American Robin should have search link
-        self.assertIn("/search/?q=American+Robin", html)
+        # 2 photos of American Robin should have keyword link
+        self.assertIn("/keyword/American%20Robin", html)
 
     def test_taxonomic_generator(self):
         results = [
@@ -40,7 +40,7 @@ class TestGenerators(unittest.TestCase):
         self.assertIn("Troglodytidae", html)
         self.assertIn("American Robin", html)
         self.assertIn("/robin", html)
-        self.assertIn("/search/?q=House+Wren", html)
+        self.assertIn("/keyword/House%20Wren", html)
 
     def test_chronological_generator(self):
         chrono_data = {
@@ -56,21 +56,35 @@ class TestGenerators(unittest.TestCase):
                         "url": "https://billwalker.smugmug.com/wren",
                         "photo_count": 1
                     }
+                },
+                {
+                    "name": "American Robin",
+                    "ebird_date": "2026-05-15",
+                    "ebird_location": "City Park",
+                    "photo": {
+                        "name": "American Robin",
+                        "date": "2026-05-15",
+                        "location": "City Park",
+                        "url": "https://billwalker.smugmug.com/robin",
+                        "photo_count": 3
+                    }
                 }
             ]
         }
-        html = gen_chrono(chrono_data, 1, root_dir=self.root_dir)
+        html = gen_chrono(chrono_data, 2, root_dir=self.root_dir)
         self.assertIn("Bill's Chronological Photo Life List", html)
         self.assertIn("2026", html)
         self.assertIn("House Wren", html)
         self.assertIn("/wren", html)
+        self.assertIn("American Robin", html)
+        self.assertIn("/keyword/American%20Robin", html)
         
         # Verify correct CSS classes and structure are generated (not the card grid structure)
         self.assertIn(".timeline-table", html)
         self.assertIn(".table-row", html)
         self.assertIn(".table-cell", html)
         self.assertIn(".date-cell", html)
-        self.assertIn("(1 species)", html)
+        self.assertIn("(2 species)", html)
 
     def test_growth_chart_generator(self):
         species_list = [
