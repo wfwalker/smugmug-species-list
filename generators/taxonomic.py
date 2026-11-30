@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import urllib.request
+import urllib.parse
 from lrcat_utils import make_relative_url
 
 def fetch_smugmug_galleries():
@@ -80,8 +81,7 @@ def generate_html_content(results, smugmug_gallery_names, root_dir=None):
         if count == 1 and photo_url:
             species_link = photo_url
         else:
-            url_name = species.replace(" ", "+")
-            species_link = f"/search/?q={url_name}"
+            species_link = f"/keyword/{urllib.parse.quote(species)}"
             
         row_item = (row_template
                     .replace("{{ LINK }}", species_link)

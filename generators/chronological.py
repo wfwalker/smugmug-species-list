@@ -1,4 +1,5 @@
 import os
+import urllib.parse
 from lib.lrcat_utils import make_relative_url
 
 def generate_html_content(chronological_data, total_seen_count, root_dir=None):
@@ -36,8 +37,7 @@ def generate_html_content(chronological_data, total_seen_count, root_dir=None):
                 if photo.get("photo_count", 0) == 1 and photo_url:
                     species_link = photo_url
                 else:
-                    url_name = species_name.replace(" ", "+")
-                    species_link = f"/search/?q={url_name}"
+                    species_link = f"/keyword/{urllib.parse.quote(species_name)}"
                     
                 photo_link = make_relative_url(photo["url"])
                 # Only show eBird date/location if it differs from the photo date
