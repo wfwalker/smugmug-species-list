@@ -105,7 +105,7 @@ class TestGenerators(unittest.TestCase):
         self.assertIn("Photographic Species Life List Growth", html)
         self.assertIn("House Wren", html)
         self.assertIn("encodeURIComponent(name)", html)
-        self.assertIn("/keyword/${url_name}", html)
+        self.assertIn("https://www.birdwalker.com/keyword/${url_name}", html)
         self.assertNotIn("/search/?q=", html)
         
         svg = gen_growth_svg(summary, timeline)

@@ -510,7 +510,7 @@
                 listHeader.innerText = `Species Added (${item.new_count})`;
                 item.species_names.forEach(name => {
                     const url_name = encodeURIComponent(name);
-                    speciesList.innerHTML += `<li><a href="/keyword/${url_name}" target="_blank">${name}</a></li>`;
+                    speciesList.innerHTML += `<li><a href="https://www.birdwalker.com/keyword/${url_name}" target="_blank">${name}</a></li>`;
                 });
             } else {
                 listHeader.innerText = 'Species Added';
