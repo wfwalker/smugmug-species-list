@@ -29,7 +29,7 @@ def generate_html_content(results, root_dir=None):
         if count == 1 and photo_url:
             species_link = photo_url
         else:
-            species_link = f"/keyword/{urllib.parse.quote(name)}"
+            species_link = f"/keyword/{urllib.parse.quote(name.replace('-', ''))}"
             
         row_item = (row_template
                     .replace("{{ LINK }}", species_link)

@@ -378,6 +378,15 @@ def build_html(summary, timeline):
             color: var(--accent);
         }}
 
+        .milestone-alert a {{
+            color: #4db8ff;
+            text-decoration: none;
+        }}
+
+        .milestone-alert a:hover {{
+            text-decoration: underline;
+        }}
+
         .trip-tag {{
             display: inline-block;
             background-color: rgba(77, 184, 255, 0.1);
@@ -597,12 +606,13 @@ def build_html(summary, timeline):
             milestoneContainer.innerHTML = '';
             if (item.milestones && item.milestones.length > 0) {{
                 item.milestones.forEach(m => {{
+                    const url_name = encodeURIComponent(m.species.replace(/-/g, ""));
                     milestoneContainer.innerHTML += `
                         <div class="milestone-alert">
                             <div class="medal">🏆</div>
                             <div class="msg">
                                 Crossed Milestone <strong>#${{m.milestone}}</strong>!<br/>
-                                <strong>${{m.species}}</strong> on ${{m.date}} at ${{m.location}}
+                                <strong><a href="https://www.birdwalker.com/keyword/${{url_name}}" target="_blank">${{m.species}}</a></strong> on ${{m.date}} at ${{m.location}}
                             </div>
                         </div>
                     `;
@@ -626,7 +636,7 @@ def build_html(summary, timeline):
             if (item.species_names && item.species_names.length > 0) {{
                 listHeader.innerText = `Species Added (${{item.new_count}})`;
                 item.species_names.forEach(name => {{
-                    const url_name = encodeURIComponent(name);
+                    const url_name = encodeURIComponent(name.replace(/-/g, ""));
                     speciesList.innerHTML += `<li><a href="https://www.birdwalker.com/keyword/${{url_name}}" target="_blank">${{name}}</a></li>`;
                 }});
             }} else {{
