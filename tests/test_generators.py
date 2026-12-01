@@ -18,21 +18,25 @@ class TestGenerators(unittest.TestCase):
     def test_alphabetical_generator(self):
         results = [
             ("American Robin", 2, "https://billwalker.smugmug.com/robin"),
+            ("Graceful Black-throated Trogon", 2, "https://billwalker.smugmug.com/trogon"),
             ("House Wren", 1, "https://billwalker.smugmug.com/wren")
         ]
         html = gen_alpha(results, root_dir=self.root_dir)
         self.assertIn("Bill's Photo Life List", html)
         self.assertIn("American Robin", html)
+        self.assertIn("Graceful Black-throated Trogon", html)
         self.assertIn("House Wren", html)
         # 1 photo of House Wren should have direct relative link
         self.assertIn("/wren", html)
-        # 2 photos of American Robin should have keyword link
+        # 2 photos should have keyword links with hyphens stripped
         self.assertIn("/keyword/American%20Robin", html)
+        self.assertIn("/keyword/Graceful%20Blackthroated%20Trogon", html)
 
     def test_taxonomic_generator(self):
         results = [
             ("Turdidae", "American Robin", 1, "https://billwalker.smugmug.com/robin"),
-            ("Troglodytidae", "House Wren", 2, "https://billwalker.smugmug.com/wren")
+            ("Troglodytidae", "House Wren", 2, "https://billwalker.smugmug.com/wren"),
+            ("Trogonidae", "Graceful Black-throated Trogon", 2, "https://billwalker.smugmug.com/trogon")
         ]
         html = gen_tax(results, [], root_dir=self.root_dir)
         self.assertIn("Bill's Taxonomic Photo Life List", html)
@@ -41,6 +45,7 @@ class TestGenerators(unittest.TestCase):
         self.assertIn("American Robin", html)
         self.assertIn("/robin", html)
         self.assertIn("/keyword/House%20Wren", html)
+        self.assertIn("/keyword/Graceful%20Blackthroated%20Trogon", html)
 
     def test_chronological_generator(self):
         chrono_data = {
@@ -58,14 +63,14 @@ class TestGenerators(unittest.TestCase):
                     }
                 },
                 {
-                    "name": "American Robin",
+                    "name": "Graceful Black-throated Trogon",
                     "ebird_date": "2026-05-15",
                     "ebird_location": "City Park",
                     "photo": {
-                        "name": "American Robin",
+                        "name": "Graceful Black-throated Trogon",
                         "date": "2026-05-15",
                         "location": "City Park",
-                        "url": "https://billwalker.smugmug.com/robin",
+                        "url": "https://billwalker.smugmug.com/trogon",
                         "photo_count": 3
                     }
                 }
@@ -76,8 +81,8 @@ class TestGenerators(unittest.TestCase):
         self.assertIn("2026", html)
         self.assertIn("House Wren", html)
         self.assertIn("/wren", html)
-        self.assertIn("American Robin", html)
-        self.assertIn("/keyword/American%20Robin", html)
+        self.assertIn("Graceful Black-throated Trogon", html)
+        self.assertIn("/keyword/Graceful%20Blackthroated%20Trogon", html)
         
         # Verify correct CSS classes and structure are generated (not the card grid structure)
         self.assertIn(".timeline-table", html)
@@ -104,7 +109,9 @@ class TestGenerators(unittest.TestCase):
         html = gen_growth_html(summary, timeline)
         self.assertIn("Photographic Species Life List Growth", html)
         self.assertIn("House Wren", html)
-        self.assertIn("encodeURIComponent(name)", html)
+        self.assertIn('encodeURIComponent(name.replace(/-/g, ""))', html)
+        self.assertIn('encodeURIComponent(m.species.replace(/-/g, ""))', html)
+        self.assertIn('<strong><a href="https://www.birdwalker.com/keyword/${url_name}" target="_blank">${m.species}</a></strong>', html)
         self.assertIn("https://www.birdwalker.com/keyword/${url_name}", html)
         self.assertNotIn("/search/?q=", html)
         
