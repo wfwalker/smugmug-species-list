@@ -426,7 +426,11 @@ def audit_migration_tasks(cursor, ebird_sightings):
             matches = logged.intersection(candidates)
             
             if len(matches) == 1:
-                rec_action = f"Update to: {list(matches)[0]} (confirmed via eBird log)"
+                resolved = list(matches)[0]
+                if resolved.lower().strip() == original.lower().strip():
+                    # Already tagged with the correct split name, no action needed
+                    continue
+                rec_action = f"Update to: {resolved} (confirmed via eBird log)"
             elif len(matches) > 1:
                 rec_action = f"Choose option: {', '.join(sorted(matches))} (multiple logged)"
             else:

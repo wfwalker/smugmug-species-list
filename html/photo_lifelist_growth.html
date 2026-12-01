@@ -509,8 +509,8 @@
             if (item.species_names && item.species_names.length > 0) {
                 listHeader.innerText = `Species Added (${item.new_count})`;
                 item.species_names.forEach(name => {
-                    const url_name = name.replace(" ", "+");
-                    speciesList.innerHTML += `<li><a href="/search/?q=${url_name}" target="_blank">${name}</a></li>`;
+                    const url_name = encodeURIComponent(name);
+                    speciesList.innerHTML += `<li><a href="/keyword/${url_name}" target="_blank">${name}</a></li>`;
                 });
             } else {
                 listHeader.innerText = 'Species Added';
