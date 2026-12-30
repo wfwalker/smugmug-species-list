@@ -31,7 +31,7 @@ def save_to_csv(output_path, merged_rows):
                 r["missing_loc_count"]
             ])
 
-def save_to_html(output_path, merged_rows, photos_missing_location, earliest_photos, migration_items, split_details_by_species, auto_recs, normalized_v2025, ebird_locs, needs_tagging_examples, photo_dates_by_species=None, root_dir=None):
+def save_to_html(output_path, merged_rows, photos_missing_location, earliest_photos, migration_items, split_details_by_species, auto_recs, normalized_latest, ebird_locs, needs_tagging_examples, photo_dates_by_species=None, root_dir=None, taxonomy_version="v2026"):
     """Writes the unified species-centric dashboard report to an HTML file."""
     if not root_dir:
         # Default to the project root directory
@@ -127,8 +127,8 @@ def save_to_html(output_path, merged_rows, photos_missing_location, earliest_pho
             elif name_lower in SPLIT_MAPS_LOWER:
                 candidates_str = ", ".join(f'"{c}"' for c in SPLIT_MAPS_LOWER[name_lower][1])
                 action_text = f' Recommended Action: Split into one of <strong>{candidates_str}</strong>.'
-            elif normalize_name(species_name) in normalized_v2025:
-                target = normalized_v2025[normalize_name(species_name)]
+            elif normalize_name(species_name) in normalized_latest:
+                target = normalized_latest[normalize_name(species_name)]
                 action_text = f' Recommended Action: Update to <strong>"{target}"</strong> (automatically matched via spelling check).'
             elif species_name in auto_recs:
                 action_text = auto_recs[species_name]
@@ -157,11 +157,11 @@ def save_to_html(output_path, merged_rows, photos_missing_location, earliest_pho
                         if len(years) == 1:
                             date_clause = f" I photographed it in {list(years)[0]}."
                             
-            research_prompt = f"using the taxonomy-research skill, what is the taxonomic history and current name for &quot;{species_name}&quot; in the eBird v2025/Clements taxonomy? Was it split, lumped, or renamed?{date_clause}"
+            research_prompt = f"using the taxonomy-research skill, what is the taxonomic history and current name for &quot;{species_name}&quot; in the eBird {taxonomy_version}/Clements taxonomy? Was it split, lumped, or renamed?{date_clause}"
             escaped_prompt = research_prompt.replace("'", "\\'")
             research_btn = f"""<button class="copy-btn" onclick="navigator.clipboard.writeText('{escaped_prompt}'); const btn = this; const orig = btn.innerHTML; btn.innerHTML = 'Copied!'; btn.style.borderColor = '#2ed573'; btn.style.color = '#2ed573'; setTimeout(function() {{ btn.innerHTML = orig; btn.style.borderColor = '#555'; btn.style.color = '#fff'; }}, 2000)" style="margin-left: 8px; vertical-align: middle;">🔍 Research</button>"""
 
-            issues_list.append(f'<p class="error-text" style="color: #ff3f3f; margin-bottom: 4px;">❌ <strong>Invalid Name:</strong> "{species_name}" is not a valid common name in the eBird v2025 taxonomy. Update this tag/label in Lightroom.{action_text}{research_btn}</p>')
+            issues_list.append(f'<p class="error-text" style="color: #ff3f3f; margin-bottom: 4px;">❌ <strong>Invalid Name:</strong> "{species_name}" is not a valid common name in the eBird {taxonomy_version} taxonomy. Update this tag/label in Lightroom.{action_text}{research_btn}</p>')
             issues_list.append('<p class="info-text" style="color: #888; font-size: 0.85em; margin-top: 0; margin-bottom: 12px; padding-left: 20px;">💡 <em>Hint:</em> If this is a mammal, plant, landscape, or other non-bird subject, assign the keyword tag <strong>"Wildlife"</strong> or <strong>"Landscape"</strong> to it in Lightroom. The dashboard will then automatically exclude it.</p>')
             
             # Append catalog-wide photo-level split recommendations if available
