@@ -8,75 +8,20 @@ import os
 import csv
 import sys
 from lib.lrcat_utils import open_catalog
+from lib.dashboard_parser import find_latest_taxonomy_csv
+from lib.taxonomy_maps import (
+    RENAME_MAPS,
+    SPLIT_MAPS,
+    LUMP_MAPS,
+    RENAME_MAPS_LOWER,
+    SPLIT_MAPS_LOWER,
+    LUMP_MAPS_LOWER,
+)
 
 REPORTS_DIR = "reports"
 OUTPUT_CSV = os.path.join(REPORTS_DIR, "taxonomy_migration_audit.csv")
 OUTPUT_HTML = os.path.join(REPORTS_DIR, "taxonomy_migration_audit.html")
 EBIRD_CSV = "ebird.csv"
-
-# 2024 -> 2025 taxonomy mapping rules based on your personal eBird taxonomy report
-RENAME_MAPS = {
-    "Squirrel Cuckoo": "Common Squirrel-Cuckoo",
-    "Elegant Trogon": "Coppery-tailed Trogon",
-    "Collared Aracari": "Pale-mandibled Aracari",
-    "Gray-hooded Bush Tanager": "Pink-billed Cnemoscopus",
-    "Gartered Trogon": "Gartered Violaceous Trogon",
-    "Guianan Trogon": "Guianan Violaceous Trogon",
-    "Northern Black-throated Trogon": "Graceful Black-throated Trogon",
-    "Eurasian Hoopoe": "Common Hoopoe",
-    "Cherrie's Tanager": "Scarlet-rumped Tanager",
-    "Passerini's Tanager": "Scarlet-rumped Tanager",
-    "Mealy Parrot": "Mealy Amazon",
-    "Greenfinch": "European Greenfinch",
-    "Violaeous Trogon": "Violaceous Trogon",
-    "White-crested Elania": "White-crested Elaenia",
-    "Safron-crowned Tanager": "Saffron-crowned Tanager",
-    "Barn Swalliow": "Barn Swallow",
-    "Broadbilled Hummingbird": "Broad-billed Hummingbird",
-    "Ochreaceous Pewee": "Ochraceous Pewee",
-    "Great Tinnamou": "Great Tinamou",
-    "Slated-colored Junco": "Slate-colored Junco",
-    "Common House-Martin": "Western House-Martin",
-    "House Martin": "Western House-Martin",
-    "Common Whitethroat": "Greater Whitethroat",
-    "Sooty-capped Bush-Tanager": "Sooty-capped Chlorospingus",
-    "Grey-headed Tanager": "Gray-headed Tanager",
-    "Yellow-billed Tropicbird": "White-tailed Tropicbird",
-    "Red-crowned Parrot": "Red-crowned Amazon",
-    "Glistening Green Tanager": "Glistening-green Tanager",
-    "Tāiko": "Magenta Petrel",
-    "Tūī": "Tui",
-    "Western Mockingbird": "Northern Mockingbird",
-    "Plumbeous Sierra-finch": "Plumbeous Sierra Finch",
-    "Grey-throated Leaftosser": "Gray-throated Leaftosser",
-    "Greater Sage Grouse": "Greater Sage-Grouse",
-    "Hoffman's Woodpecker": "Hoffmann's Woodpecker",
-    "Mangrove Warbler": "Mangrove Yellow Warbler",
-    "Northern Gallinule": "Common Gallinule",
-    "Band-tailed Gull": "Belcher's Gull",
-}
-
-SPLIT_MAPS = {
-    "Whimbrel": ["Hudsonian Whimbrel", "Eurasian Whimbrel"],
-    "Southern Rockhopper Penguin": ["Eastern Rockhopper Penguin", "Western Rockhopper Penguin"],
-    "Striated Heron": ["Lava Heron", "Little Heron", "Striated Heron"],
-    "Warbling Vireo": ["Eastern Warbling Vireo", "Western Warbling Vireo"],
-    "Yellow Warbler": ["Mangrove Yellow Warbler", "Northern Yellow Warbler"],
-    "Rockhopper Penguin": ["Western Rockhopper Penguin", "Eastern Rockhopper Penguin", "Moseley's Rockhopper Penguin"],
-    "Immaculate Antbird": ["Zeledon's Antbird", "Blue-lored Antbird"],
-    "Common Moorhen": ["Common Gallinule", "Eurasian Moorhen"],
-}
-
-LUMP_MAPS = {
-    "Antarctic Shag": "Imperial Cormorant",
-    "Macquarie Shag": "Imperial Cormorant",
-    "South Georgia Shag": "Imperial Cormorant",
-}
-
-# Case-insensitive maps for lookup safety
-RENAME_MAPS_LOWER = {k.lower(): (k, v) for k, v in RENAME_MAPS.items()}
-SPLIT_MAPS_LOWER = {k.lower(): (k, v) for k, v in SPLIT_MAPS.items()}
-LUMP_MAPS_LOWER = {k.lower(): (k, v) for k, v in LUMP_MAPS.items()}
 
 def load_ebird_sightings_by_date(csv_path):
     """
@@ -163,7 +108,7 @@ def fetch_photos_needing_migration(cursor):
 
 def save_to_csv(output_path, items):
     """Writes list of migration items to CSV."""
-    headers = ["Photo Filename", "Lightroom Path", "Tag Source", "Capture Date", "Current 2024 Tag", "Type", "Suggested 2025 Action"]
+    headers = ["Photo Filename", "Lightroom Path", "Tag Source", "Capture Date", "Obsolete Tag", "Type", "Suggested Action"]
     with open(output_path, mode='w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         writer.writerow(headers)
@@ -178,9 +123,9 @@ def save_to_csv(output_path, items):
                 r["suggested_action_txt"]
             ])
 
-def save_to_html(output_path, items, total_photos):
+def save_to_html(output_path, items, total_photos, taxonomy_version="v2026"):
     """Generates the HTML migration report with sections and rows."""
-    base_dir = os.path.dirname(__file__)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     
     # 1. Load layout
     with open(os.path.join(base_dir, "templates", "base_layout.html"), "r") as f:
@@ -212,7 +157,7 @@ def save_to_html(output_path, items, total_photos):
                         .replace("{{ SOURCE }}", r["source"]))
             row_html_list.append("        " + row_html.strip())
             
-        headers = "<th>Current 2024 Tag</th><th></th><th>New 2025 Tag</th><th>Filename</th><th>Lightroom Folder Reference</th><th>Source</th>"
+        headers = f"<th>Obsolete Tag</th><th></th><th>New {taxonomy_version} Tag</th><th>Filename</th><th>Lightroom Folder Reference</th><th>Source</th>"
         sec1 = (section_template
                 .replace("{{ SECTION_TITLE }}", f"1. Simple Renames & Lumps ({len(renames)} items)")
                 .replace("{{ SECTION_DESCRIPTION }}", "These tags are 1-to-1 renames or taxonomic lumps. You can easily double-click the old keyword in Lightroom's Keyword List panel and rename it, or drag-and-drop to clean up.")
@@ -238,7 +183,7 @@ def save_to_html(output_path, items, total_photos):
                         .replace("{{ PATH }}", r["lr_path"]))
             row_html_list.append("        " + row_html.strip())
             
-        headers = "<th>2024 Tag (Split Species)</th><th>Filename</th><th>Capture Date</th><th>Logged eBird Sightings (Same Date)</th><th>Smart Suggestion</th><th>Lightroom Folder Reference</th>"
+        headers = "<th>Obsolete Tag (Split Species)</th><th>Filename</th><th>Capture Date</th><th>Logged eBird Sightings (Same Date)</th><th>Smart Suggestion</th><th>Lightroom Folder Reference</th>"
         sec2 = (section_template
                 .replace("{{ SECTION_TITLE }}", f"2. Taxonomic Splits ({len(splits)} items)")
                 .replace("{{ SECTION_DESCRIPTION }}", "These species were split. We checked your capture dates against your eBird sightings logs from the same dates to suggest the correct new split species concept.")
@@ -359,8 +304,8 @@ def save_to_html(output_path, items, total_photos):
     """
 
     # Substitution
-    html = html.replace("{{ PAGE_TITLE }}", "eBird v2025 Taxonomy Migration Audit")
-    html = html.replace("{{ HEADER_TITLE }}", "eBird v2025 Taxonomy Migration Audit")
+    html = html.replace("{{ PAGE_TITLE }}", f"eBird {taxonomy_version} Taxonomy Migration Audit")
+    html = html.replace("{{ HEADER_TITLE }}", f"eBird {taxonomy_version} Taxonomy Migration Audit")
     html = html.replace("{{ STATS_HEADER }}", stats_html)
     html = html.replace("{{ PAGE_SPECIFIC_STYLES }}", styles)
     html = html.replace("{{ CONTENT }}", content_html)
@@ -458,11 +403,15 @@ def main():
     with open_catalog() as cursor:
         migration_items = audit_migration_tasks(cursor, ebird_sightings)
         
-    print(f"Found {len(migration_items)} photo tags matching affected 2024 species list.")
+    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _, tax_year = find_latest_taxonomy_csv(os.path.join(root_dir, "taxonomy"))
+    taxonomy_version = f"v{tax_year}" if tax_year and tax_year.isdigit() else "latest"
+
+    print(f"Found {len(migration_items)} photo tags matching affected species list.")
     print("Audited matches completed. Generating reports...")
     os.makedirs(REPORTS_DIR, exist_ok=True)
     save_to_csv(OUTPUT_CSV, migration_items)
-    save_to_html(OUTPUT_HTML, migration_items, len(migration_items))
+    save_to_html(OUTPUT_HTML, migration_items, len(migration_items), taxonomy_version=taxonomy_version)
     
     print(f"✅ Success! Reports generated:")
     print(f"   • CSV:  {OUTPUT_CSV}")

@@ -160,8 +160,8 @@ def get_root_node_id(credentials):
         sys.exit(1)
     return user_node_uri.split("/")[-1]
 
-def search_nodes_for_album(parent_node_id, album_name, credentials, depth=1, max_depth=2):
-    """Recursively searches for an album with the given name under a parent node."""
+def search_nodes_for_album(parent_node_id, album_name, credentials, depth=1, max_depth=2, url_name=None):
+    """Recursively searches for an album matching the given name or URL slug under a parent node."""
     url = f"https://api.smugmug.com/api/v2/node/{parent_node_id}!children"
     params = {"count": "100"}
     try:
@@ -171,10 +171,21 @@ def search_nodes_for_album(parent_node_id, album_name, credentials, depth=1, max
         return None
         
     children = data.get("Response", {}).get("Node", [])
+    target_name = album_name.strip().lower()
+    target_url_name = url_name.strip().lower() if url_name else None
     
     # 1. Search for matching Album at current level
     for child in children:
-        if child.get("Type") == "Album" and child.get("Name", "").strip().lower() == album_name.lower():
+        if child.get("Type") != "Album":
+            continue
+        child_name = child.get("Name", "").strip().lower()
+        child_url_name = child.get("UrlName", "").strip().lower()
+        is_match = (
+            (target_url_name and child_url_name == target_url_name)
+            or child_name == target_name
+            or child_name.startswith(f"{target_name} (")
+        )
+        if is_match:
             album_uri = child.get("Uris", {}).get("Album", {}).get("Uri")
             node_id = child.get("NodeID")
             return {"Name": child.get("Name"), "NodeID": node_id, "AlbumUri": album_uri}
@@ -185,7 +196,14 @@ def search_nodes_for_album(parent_node_id, album_name, credentials, depth=1, max
             if child.get("Type") == "Folder":
                 folder_node_id = child.get("NodeID")
                 print(f"   Searching inside folder: {child.get('Name')}...")
-                result = search_nodes_for_album(folder_node_id, album_name, credentials, depth + 1, max_depth)
+                result = search_nodes_for_album(
+                    folder_node_id,
+                    album_name,
+                    credentials,
+                    depth + 1,
+                    max_depth,
+                    url_name=url_name,
+                )
                 if result:
                     return result
                     
@@ -193,15 +211,34 @@ def search_nodes_for_album(parent_node_id, album_name, credentials, depth=1, max
 
 # --- ON THIS DATE ENGINE ---
 
-def get_photos_on_this_date():
+def get_date_range(reference_date=None, window_days=5):
+    """Returns (start_date, end_date, target_dates) for +/- window_days around reference_date."""
+    if reference_date is None:
+        reference_date = datetime.now()
+
+    start_date = reference_date - timedelta(days=window_days)
+    end_date = reference_date + timedelta(days=window_days)
+    target_dates = [
+        (reference_date + timedelta(days=offset)).strftime("%m-%d")
+        for offset in range(-window_days, window_days + 1)
+    ]
+    return start_date, end_date, target_dates
+
+def format_album_name(start_date, end_date):
+    """Formats the SmugMug album name with the active date range."""
+    start_str = f"{start_date.strftime('%b')} {start_date.day}"
+    end_str = f"{end_date.strftime('%b')} {end_date.day}"
+    return f"On This Date ({start_str} – {end_str})"
+
+def format_album_description(start_date, end_date):
+    """Formats the SmugMug album description for the active date range."""
+    start_str = f"{start_date.strftime('%B')} {start_date.day}"
+    end_str = f"{end_date.strftime('%B')} {end_date.day}"
+    return f"Photos taken between {start_str} and {end_str} across all years"
+
+def get_photos_on_this_date(reference_date=None):
     """Queries Lightroom database copy for published photos taken within +/- 5 days of today's date across all years."""
-    today = datetime.now()
-    
-    # Generate list of 11 target date strings (MM-DD) centered around today
-    target_dates = []
-    for offset in range(-5, 6):
-        date_offset = today + timedelta(days=offset)
-        target_dates.append(date_offset.strftime("%m-%d"))
+    _, _, target_dates = get_date_range(reference_date)
         
     print(f"🔍 Querying Lightroom copy for photos taken between {target_dates[0]} and {target_dates[-1]} (inclusive)...")
     
@@ -276,6 +313,19 @@ def collect_images_to_album(album_uri, image_uris, credentials):
     print("🎉 Album populated successfully!")
     return True
 
+def update_album_metadata(album_uri, name, description, credentials):
+    """Updates the SmugMug album's Name and Description metadata."""
+    album_url = f"https://api.smugmug.com{album_uri}"
+    print(f"Updating album title to: \"{name}\"...")
+    print(f"Updating album description to: \"{description}\"...")
+    patch_body = {
+        "Name": name,
+        "Description": description
+    }
+    make_signed_request("PATCH", album_url, body=patch_body, credentials=credentials)
+    print("✅ Album title and description updated successfully!")
+    return True
+
 # --- MAIN CONTROLLER ---
 
 def main():
@@ -284,10 +334,14 @@ def main():
     print("=" * 80)
     
     credentials = load_credentials()
+    today = datetime.now()
+    start_date, end_date, _ = get_date_range(today)
+    album_name = format_album_name(start_date, end_date)
+    description = format_album_description(start_date, end_date)
     
     # 1. Get local Lightroom photos taken on MM-DD
     try:
-        image_uris = get_photos_on_this_date()
+        image_uris = get_photos_on_this_date(reference_date=today)
     except Exception as e:
         print(f"❌ Database error reading Lightroom: {e}")
         sys.exit(1)
@@ -295,7 +349,7 @@ def main():
     # 2. Find target album "On This Date" on SmugMug
     root_node_id = get_root_node_id(credentials)
     print("Searching for 'On This Date' Album on your SmugMug account...")
-    album_info = search_nodes_for_album(root_node_id, "On This Date", credentials)
+    album_info = search_nodes_for_album(root_node_id, "On This Date", credentials, url_name="On-This-Date")
     
     if not album_info:
         print("\n❌ Error: Could not find an Album named 'On This Date' on your account.")
@@ -320,6 +374,13 @@ def main():
         collect_images_to_album(album_uri, image_uris, credentials)
     except Exception as e:
         print(f"❌ Error collecting photos: {e}")
+        sys.exit(1)
+        
+    # 5. Update album title and description with active date range
+    try:
+        update_album_metadata(album_uri, album_name, description, credentials)
+    except Exception as e:
+        print(f"❌ Error updating album metadata: {e}")
         sys.exit(1)
         
     print("\nDaily update completed successfully!")

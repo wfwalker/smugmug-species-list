@@ -75,6 +75,47 @@ class TestResolver(unittest.TestCase):
             self.assertEqual(normalized_v2025["westerncattleegret"], "Western Cattle-Egret")
             self.assertIn("largecactusfinch", normalized_v2025)
             self.assertEqual(normalized_v2025["largecactusfinch"], "Large Cactus-Finch")
+
+    def test_build_automatic_resolutions_v2026_lowercase_headers(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            v2026_path = os.path.join(temp_dir, "eBird_Taxonomy_v2026-october-2026.csv")
+            with open(v2026_path, 'w', newline='', encoding='utf-8-sig') as f:
+                writer = csv.DictWriter(f, fieldnames=["primary_com_name", "sci_name", "species_code", "category"])
+                writer.writeheader()
+                writer.writerow({
+                    "primary_com_name": "Prairie Willet",
+                    "sci_name": "Tringa inornata",
+                    "species_code": "willet3",
+                    "category": "species"
+                })
+                writer.writerow({
+                    "primary_com_name": "Saltmarsh Willet",
+                    "sci_name": "Tringa semipalmata",
+                    "species_code": "willet2",
+                    "category": "species"
+                })
+                writer.writerow({
+                    "primary_com_name": "Painted Whitestart",
+                    "sci_name": "Myioborus pictus",
+                    "species_code": "paired",
+                    "category": "species"
+                })
+
+            v2025_path = os.path.join(temp_dir, "eBird_taxonomy_v2025.csv")
+            with open(v2025_path, 'w', newline='', encoding='utf-8') as f:
+                writer = csv.DictWriter(f, fieldnames=["PRIMARY_COM_NAME", "SCI_NAME", "SPECIES_CODE", "CATEGORY"])
+                writer.writeheader()
+                writer.writerow({
+                    "PRIMARY_COM_NAME": "Painted Redstart",
+                    "SCI_NAME": "Myioborus pictus",
+                    "SPECIES_CODE": "paired",
+                    "CATEGORY": "species"
+                })
+
+            auto_recs, auto_splits, normalized_latest = build_automatic_resolutions(temp_dir)
+            self.assertIn("prairiewillet", normalized_latest)
+            self.assertIn("Painted Redstart", auto_recs)
+            self.assertIn("Painted Whitestart", auto_recs["Painted Redstart"])
             
 if __name__ == "__main__":
     unittest.main()

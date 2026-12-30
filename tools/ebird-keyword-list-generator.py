@@ -1,81 +1,84 @@
-#!/opt/homebrew/bin/python3
-import sys
+#!/usr/bin/env python3
+import argparse
+import csv
 import os
+import re
+import sys
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-
-# parse the eBird_taxonomy.csv file with this format:
-
-# TAXON_ORDER,CATEGORY,SPECIES_CODE,TAXON_CONCEPT_ID,PRIMARY_COM_NAME,SCI_NAME,ORDER,FAMILY,SPECIES_GROUP,REPORT_AS
-# 2,species,ostric2,,Common Ostrich,Struthio camelus,Struthioniformes,Struthionidae (Ostriches),Ostriches,
+from lib.dashboard_parser import find_latest_taxonomy_csv, get_row_ci
 
 
-# it has these kinds of entries
+def generate_keyword_lines(csv_path, version_label):
+    """Generates Lightroom Classic hierarchical keyword import lines from an eBird taxonomy CSV."""
+    lines = [f"[eBird taxonomy {version_label}]"]
+    previous_family = None
 
-    # Spuh:  Genus or identification at broad level, e.g., swan sp. Cygnus sp. 
-    # Slash: Identification to Species-pair, e.g., Tundra/Trumpeter Swan Cygnus columbianus/buccinator 
-    # Species: e.g., Tundra Swan Cygnus columbianus 
-    # ISSF or Identifiable Sub-specific Group: Identifiable subspecies or group of subspecies, e.g., Tundra Swan (Bewick’s) Cygnus columbianus bewickii or Tundra Swan (Whistling) Cygnus columbianus columbianus
-    # Hybrid: Hybrid between two species, e.g., Tundra x Trumpeter Swan (hybrid)
-    # Intergrade: Hybrid between two ISSF (subspecies or subspecies groups), e.g., Tundra Swan (Whistling x Bewick’s) Cygnus columbianus columbianus x bewickii
-    # Domestic: Distinctly-plumaged domesticated varieties that may be free-flying (these do not count on personal lists) e.g., Mallard (Domestic type)
-    # Form: Miscellaneous other taxa, including recently-described species yet to be accepted or distinctive forms that are not universally accepted, e.g., Red-tailed Hawk (abieticola), Upland Goose (Bar-breasted)
+    with open(csv_path, "r", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            category = (get_row_ci(row, "CATEGORY") or "").strip()
+            if category != "species":
+                continue
 
-# and generate a Lightroom Classic Keyword import file like this:
+            family_raw = (get_row_ci(row, "FAMILY") or "").strip()
+            com_name = (get_row_ci(row, "PRIMARY_COM_NAME") or "").strip()
+            sci_name = (get_row_ci(row, "SCI_NAME") or "").strip()
+            if not (family_raw and com_name and sci_name):
+                continue
 
-# [IOC World Birds by Family v14.2 2024]
-# 	{animals}
-# 	{birds}
-# 	{Aves}
-# 	{Chordata}
-# 	{Animalia}
-# 	{Eumaniraptora}
-# 	{Tetrapoda}
-# 	{Avilalae}
-# 	{Neornithes}
-# 	Ostriches
-# 		{Struthionidae}
-# 		{Struthioniformes}
-# 		{Palaeognathae}
-# 		Common Ostrich
-# 			{Struthio camelus}
-# 		Somali Ostrich
-# 			{Struthio molybdophanes}
+            # Format: "Struthionidae (Ostriches)" -> extract parenthesized English family name
+            family_matches = re.findall(r"\((.*?)\)", family_raw)
+            common_family_name = (
+                family_matches[0].replace(",", "")
+                if family_matches
+                else family_raw.replace(",", "")
+            )
+
+            if family_raw != previous_family:
+                lines.append("\t" + common_family_name)
+                previous_family = family_raw
+
+            lines.append("\t\t" + com_name)
+            lines.append("\t\t\t{" + sci_name + "}")
+
+    return lines
 
 
-import csv
-import re
-from io import StringIO
+def main():
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    taxonomy_dir = os.path.join(repo_root, "taxonomy")
+    default_csv, default_year = find_latest_taxonomy_csv(taxonomy_dir)
 
-previous_line = []
+    parser = argparse.ArgumentParser(
+        description="Generate a Lightroom Classic hierarchical keyword import file from the latest eBird taxonomy CSV."
+    )
+    parser.add_argument("--input", default=default_csv, help="Path to eBird taxonomy CSV (default: latest in taxonomy/)")
+    parser.add_argument("--output", default=None, help="Output file path (default: ebird-vYYYY-keyword-list.txt in repo root)")
+    parser.add_argument("--stdout", action="store_true", help="Print to stdout instead of writing a file")
+    args = parser.parse_args()
 
-print("[eBird taxonomy v2024]")
+    if not args.input or not os.path.exists(args.input):
+        print(f"❌ Taxonomy CSV not found: {args.input}", file=sys.stderr)
+        sys.exit(1)
 
-with open("eBird_taxonomy_v2024.csv", "r") as file:
-	# use the CSV reader so that we observe quoted strings
-	reader = csv.reader(file)
-	for line in reader:
-		# special case for the first line of the file
-		if previous_line == []:
-			previous_line = line
-			continue
+    match = re.search(r"v(20\d{2})", os.path.basename(args.input), re.IGNORECASE)
+    year = match.group(1) if match else (default_year or "latest")
+    version_label = f"v{year}" if year.isdigit() else year
 
-		# we could isnert orders into the hierarchy, but we opt not to
-		# if (line[6] != previous_line[6]):
-		# 	print("	" + line[6])
+    lines = generate_keyword_lines(args.input, version_label)
+    content = "\n".join(lines) + "\n"
 
-		# print the common name and scientific name for all the kinds of entries except "spuh"
-		if (line[1] == "species"):
-			# print the family if its not the same as the last one
-			# the format for family names is "Struthionidae (Ostriches)", use a regular expression to extract all the strings inside parentheses
-			common_family_name_array = re.findall(r"\((.*?)\)", line[7])
-			# take the first string inside parentheses and get rid of commas that Lightroom Classic does not permit
-			common_family_name = common_family_name_array[0].replace(",", "")
+    if args.stdout:
+        sys.stdout.write(content)
+    else:
+        out_path = args.output or os.path.join(repo_root, f"ebird-{version_label}-keyword-list.txt")
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        print(f"✅ Generated Lightroom keyword list ({len(lines)} lines) from {os.path.basename(args.input)}:")
+        print(f"   {out_path}")
 
-			if (line[7] != previous_line[7]):
-				print("	" + common_family_name)
 
-			print("		" + line[4])
-			print("			{" + line[5] + "}")
-
-		previous_line = line
+if __name__ == "__main__":
+    main()

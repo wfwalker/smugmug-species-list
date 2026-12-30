@@ -1,6 +1,7 @@
 import os
 from tools.audit_taxonomy_migration import audit_migration_tasks, SPLIT_MAPS_LOWER
 from lib.dashboard_parser import (
+    find_latest_taxonomy_csv,
     load_json_species,
     parse_ebird_sightings,
     load_ebird_sightings_by_date,
@@ -24,15 +25,17 @@ def run_migration_dashboard_pipeline(cursor, base_dir):
     
     json_path = os.path.join(base_dir, "photos-ebird-mybird.json")
     ebird_path = os.path.join(base_dir, "ebird.csv")
-    taxonomy_path = os.path.join(base_dir, "taxonomy", "eBird_taxonomy_v2025.csv")
     taxonomy_dir = os.path.join(base_dir, "taxonomy")
+    taxonomy_path, taxonomy_year = find_latest_taxonomy_csv(taxonomy_dir)
+    taxonomy_version = f"v{taxonomy_year}" if taxonomy_year and taxonomy_year.isdigit() else "latest"
+    print(f"📚 Using eBird taxonomy {taxonomy_version}: {os.path.basename(taxonomy_path) if taxonomy_path else 'None'}")
     
     json_species = load_json_species(json_path)
     ebird_sightings = parse_ebird_sightings(ebird_path)
     ebird_sightings_by_date = load_ebird_sightings_by_date(ebird_path)
     ebird_locs = load_ebird_locations(ebird_path)
     valid_taxonomy_names = load_valid_taxonomy_names(taxonomy_path)
-    auto_recs, auto_splits, normalized_v2025 = build_automatic_resolutions(taxonomy_dir)
+    auto_recs, auto_splits, normalized_latest = build_automatic_resolutions(taxonomy_dir)
     
     excluded_tags = ["Art", "People", "Wildlife", "Ice", "Landscape", "Plant", "Lichen", "Pet", "Zoo", "Wedding", "Garden"]
     (
@@ -163,11 +166,12 @@ def run_migration_dashboard_pipeline(cursor, base_dir):
         migration_items, 
         split_details_by_species, 
         auto_recs, 
-        normalized_v2025, 
+        normalized_latest, 
         ebird_locs,
         needs_tagging_examples,
         photo_dates_by_species=photo_dates_by_species,
-        root_dir=base_dir
+        root_dir=base_dir,
+        taxonomy_version=taxonomy_version,
     )
     
     print(f"✅ Dashboard generated: {output_html}")
